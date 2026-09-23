@@ -1,0 +1,24 @@
+{
+  "name": "schema-shift",
+  "version": "0.1.0",
+  "description": "Preview a database migration as a sequence of consequences, not a block of SQL.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/REllwood/SchemaShift.git"
+  },
+  "homepage": "https://github.com/REllwood/SchemaShift#readme",
+  "bugs": {
+    "url": "https://github.com/REllwood/SchemaShift/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/start.js",
+    "test": "node --test",
+    "check": "node scripts/check.mjs"
+  }
+}

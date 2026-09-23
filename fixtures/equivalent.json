@@ -1,0 +1,27 @@
+{
+  "format": "schema-shift.schema.v1",
+  "dialect": "postgresql",
+  "serverVersion": 16,
+  "tables": [
+    {
+      "schema": "public",
+      "name": "orders",
+      "rowEstimate": 240000,
+      "columns": [
+        { "name": "total_cents", "type": "integer", "nullable": false, "default": null },
+        { "name": "status", "type": "order_status", "nullable": false, "default": "'pending'" },
+        { "name": "id", "type": "bigint", "nullable": false, "default": null }
+      ],
+      "indexes": [
+        { "name": "orders_status_idx", "columns": ["status"], "unique": false }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "schema": "public",
+      "name": "order_status",
+      "values": ["pending", "paid", "cancelled"]
+    }
+  ]
+}

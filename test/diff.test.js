@@ -1,0 +1,154 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { compareSchemas } from "../src/diff.js";
+import { parseSchema, SchemaInputError } from "../src/schema.js";
+
+const fixture = (name) => readFile(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
+
+test("equivalent schemas produce a stable empty diff despite input ordering", async () => {
+  const current = parseSchema(await fixture("current.json"));
+  const equivalent = parseSchema(await fixture("equivalent.json"));
+  assert.deepEqual(compareSchemas(current, equivalent), {
+    format: "schema-shift.assessment.v1",
+    dialect: "postgresql",
+    currentServerVersion: 16,
+    proposedServerVersion: 16,
+    equivalent: true,
+    operations: [],
+    findings: []
+  });
+});
+
+test("risky fixture changes are ordered and every finding carries evidence", async () => {
+  const result = compareSchemas(
+    parseSchema(await fixture("current.json")),
+    parseSchema(await fixture("proposed.json"))
+  );
+  assert.equal(result.equivalent, false);
+  assert.deepEqual(
+    result.operations.map((item) => `${item.object}:${item.kind}`),
+    [...result.operations.map((item) => `${item.object}:${item.kind}`)].sort()
+  );
+  assert.ok(result.findings.some((item) => item.ruleId === "SS-REQUIRED-COLUMN"));
+  assert.ok(result.findings.some((item) => item.ruleId === "SS-DATA-LOSS"));
+  for (const finding of result.findings) {
+    assert.ok(finding.evidence.length > 0);
+    assert.ok(finding.nextStep.length > 0);
+    assert.ok(["low", "medium", "high"].includes(finding.severity));
+  }
+});
+
+test("quoted identifiers are retained as data and duplicate objects are rejected", () => {
+  const base = {
+    format: "schema-shift.schema.v1",
+    dialect: "postgresql",
+    serverVersion: 16,
+    tables: [
+      {
+        schema: "Sales",
+        name: "Order Details",
+        columns: [{ name: "select", type: "text", nullable: true }],
+        indexes: []
+      }
+    ]
+  };
+  assert.equal(parseSchema(base).tables[0].name, "Order Details");
+  assert.throws(
+    () => parseSchema({ ...base, tables: [base.tables[0], base.tables[0]] }),
+    SchemaInputError
+  );
+});
+
+function minimalSchema({
+  columnType = "text",
+  nullable = false,
+  enums = []
+} = {}) {
+  return parseSchema({
+    format: "schema-shift.schema.v1",
+    dialect: "postgresql",
+    serverVersion: 16,
+    tables: [{
+      schema: "public",
+      name: "records",
+      columns: [{
+        name: "value",
+        type: columnType,
+        nullable,
+        default: null
+      }],
+      indexes: []
+    }],
+    enums
+  });
+}
+
+test("loosening nullability is emitted as an explicit assessed operation", () => {
+  const result = compareSchemas(
+    minimalSchema({ nullable: false }),
+    minimalSchema({ nullable: true })
+  );
+  assert.deepEqual(
+    result.operations.map((change) => change.kind),
+    ["column.nullability.loosened"]
+  );
+  assert.equal(result.findings[0].ruleId, "SS-NULLABILITY-LOOSENED");
+});
+
+test("enum lifecycle, emptying and ordering changes are all visible", () => {
+  const added = compareSchemas(
+    minimalSchema(),
+    minimalSchema({
+      enums: [{ schema: "public", name: "mood", values: [] }]
+    })
+  );
+  assert.ok(added.operations.some((change) => change.kind === "enum.added"));
+
+  const removed = compareSchemas(
+    minimalSchema({
+      enums: [{ schema: "public", name: "mood", values: ["calm"] }]
+    }),
+    minimalSchema()
+  );
+  assert.ok(removed.operations.some((change) => change.kind === "enum.removed"));
+
+  const emptied = compareSchemas(
+    minimalSchema({
+      enums: [{ schema: "public", name: "mood", values: ["calm", "busy"] }]
+    }),
+    minimalSchema({
+      enums: [{ schema: "public", name: "mood", values: [] }]
+    })
+  );
+  assert.ok(emptied.operations.some((change) => change.kind === "enum.emptied"));
+
+  const reordered = compareSchemas(
+    minimalSchema({
+      enums: [{ schema: "public", name: "mood", values: ["calm", "busy", "away"] }]
+    }),
+    minimalSchema({
+      enums: [{ schema: "public", name: "mood", values: ["away", "calm", "busy"] }]
+    })
+  );
+  assert.ok(
+    reordered.operations.some((change) => change.kind === "enum.values.reordered")
+  );
+});
+
+test("built-in type case is canonical but user-defined and quoted type case is preserved", () => {
+  assert.equal(minimalSchema({ columnType: "TEXT" }).tables[0].columns[0].type, "text");
+  assert.equal(
+    minimalSchema({ columnType: "OrderStatus" }).tables[0].columns[0].type,
+    "OrderStatus"
+  );
+  assert.equal(
+    minimalSchema({ columnType: '"Sales"."OrderStatus"' }).tables[0].columns[0].type,
+    '"Sales"."OrderStatus"'
+  );
+  const result = compareSchemas(
+    minimalSchema({ columnType: "OrderStatus" }),
+    minimalSchema({ columnType: "orderstatus" })
+  );
+  assert.ok(result.operations.some((change) => change.kind === "column.type.changed"));
+});
