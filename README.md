@@ -26,8 +26,8 @@ A migration file tells you what will run. It doesn't warn you that removing an e
 Requires Node.js 22 or newer. No `npm install` needed.
 
 ```sh
-git clone https://github.com/REllwood/SchemaShift.git
-cd SchemaShift
+git clone https://github.com/REllwood/Schema-Shift.git
+cd Schema-Shift
 npm start -- fixtures/current.json fixtures/proposed.json
 ```
 

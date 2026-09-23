@@ -6,11 +6,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/REllwood/SchemaShift.git"
+    "url": "git+https://github.com/REllwood/Schema-Shift.git"
   },
-  "homepage": "https://github.com/REllwood/SchemaShift#readme",
+  "homepage": "https://github.com/REllwood/Schema-Shift#readme",
   "bugs": {
-    "url": "https://github.com/REllwood/SchemaShift/issues"
+    "url": "https://github.com/REllwood/Schema-Shift/issues"
   },
   "type": "module",
   "engines": {
