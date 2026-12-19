@@ -2,6 +2,10 @@ function mapBy(items, keyOf) {
   return new Map(items.map((item) => [keyOf(item), item]));
 }
 
+function byCodeUnit(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function sameArray(left, right) {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
@@ -167,7 +171,7 @@ function tableChanges(current, proposed) {
     const before = currentTables.get(key);
     const after = proposedTables.get(key);
     if (!before) {
-      changes.push(operation("table.added", key, null, after, after));
+      changes.push(operation("table.added", key, null, after, null));
       continue;
     }
     if (!after) {
@@ -267,7 +271,7 @@ function enumChanges(current, proposed) {
 
 export function compareSchemas(current, proposed) {
   const changes = [...tableChanges(current, proposed), ...enumChanges(current, proposed)]
-    .sort((left, right) => `${left.object}\u0000${left.kind}`.localeCompare(`${right.object}\u0000${right.kind}`));
+    .sort((left, right) => byCodeUnit(left.object, right.object) || byCodeUnit(left.kind, right.kind));
   const operations = changes.map(({ table, ...change }) => change);
   const findings = changes.map((change) => assess(change, current, proposed));
   return {

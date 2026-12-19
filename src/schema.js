@@ -15,9 +15,14 @@ export class SchemaInputError extends Error {
   }
 }
 
-function assertRecord(value, path) {
+function assertRecord(value, path, fields) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new SchemaInputError(`${path} must be an object`);
+  }
+  for (const key of Object.keys(value)) {
+    if (!fields.includes(key)) {
+      throw new SchemaInputError(`${path} contains unknown field ${key}`);
+    }
   }
   return value;
 }
@@ -39,6 +44,10 @@ function identifier(value, path) {
   return value;
 }
 
+function byCodeUnit(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function uniqueBy(items, keyOf, path) {
   const seen = new Set();
   for (const item of items) {
@@ -56,6 +65,7 @@ const builtInTypes = new Set([
   "bigserial",
   "bit",
   "bit varying",
+  "bool",
   "boolean",
   "box",
   "bytea",
@@ -63,20 +73,38 @@ const builtInTypes = new Set([
   "character varying",
   "char",
   "cidr",
+  "circle",
   "date",
   "decimal",
   "double precision",
+  "float",
+  "float4",
+  "float8",
   "inet",
+  "int",
+  "int2",
+  "int4",
+  "int8",
   "integer",
   "interval",
   "json",
   "jsonb",
+  "line",
+  "lseg",
   "macaddr",
+  "macaddr8",
   "money",
   "numeric",
   "oid",
+  "path",
+  "pg_lsn",
+  "point",
+  "polygon",
   "real",
   "serial",
+  "serial2",
+  "serial4",
+  "serial8",
   "smallint",
   "smallserial",
   "text",
@@ -87,10 +115,34 @@ const builtInTypes = new Set([
   "timestamp with time zone",
   "timestamp without time zone",
   "timestamptz",
+  "timetz",
+  "tsquery",
+  "tsvector",
   "uuid",
   "varbit",
   "varchar",
   "xml"
+]);
+
+const typeAliases = new Map([
+  ["bool", "boolean"],
+  ["char", "character"],
+  ["decimal", "numeric"],
+  ["float4", "real"],
+  ["float8", "double precision"],
+  ["int", "integer"],
+  ["int2", "smallint"],
+  ["int4", "integer"],
+  ["int8", "bigint"],
+  ["serial2", "smallserial"],
+  ["serial4", "serial"],
+  ["serial8", "bigserial"],
+  ["time", "time without time zone"],
+  ["timestamp", "timestamp without time zone"],
+  ["timestamptz", "timestamp with time zone"],
+  ["timetz", "time with time zone"],
+  ["varbit", "bit varying"],
+  ["varchar", "character varying"]
 ]);
 
 function normaliseType(value, path) {
@@ -98,19 +150,29 @@ function normaliseType(value, path) {
   if (type.includes('"')) {
     return type;
   }
-  const match = type.match(/^([A-Za-z ]+?)(\s*\([^)]*\))?(\[\])?$/);
+  const compact = type
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/ ?\( ?/g, "(")
+    .replace(/ ?\)/g, ")")
+    .replace(/ ?, ?/g, ",")
+    .replace(/ ?\[ ?/g, "[")
+    .replace(/ ?\]/g, "]");
+  const match = compact.match(/^([A-Za-z][A-Za-z0-9_ ]*?)(\([^()]*\))?((?: [A-Za-z ]+)?)(\[\])?$/);
   if (!match) {
     return type;
   }
-  const base = match[1].trim().toLowerCase();
+  const base = `${match[1]}${match[3]}`.toLowerCase();
   if (!builtInTypes.has(base)) {
     return type;
   }
-  return `${base}${match[2] ?? ""}${match[3] ?? ""}`;
+  const name = typeAliases.get(base) ?? base;
+  const zone = name.match(/ with(?:out)? time zone$/)?.[0] ?? "";
+  return `${name.slice(0, name.length - zone.length)}${match[2] ?? ""}${zone}${match[4] ?? ""}`;
 }
 
 function normaliseColumn(raw, path) {
-  const column = assertRecord(raw, path);
+  const column = assertRecord(raw, path, ["name", "type", "nullable", "default"]);
   const defaultValue = column.default ?? null;
   if (defaultValue !== null && (typeof defaultValue !== "string" || defaultValue.length > LIMITS.defaultLength)) {
     throw new SchemaInputError(`${path}.default must be null or a string of at most ${LIMITS.defaultLength} characters`);
@@ -127,7 +189,7 @@ function normaliseColumn(raw, path) {
 }
 
 function normaliseIndex(raw, path, columnNames) {
-  const index = assertRecord(raw, path);
+  const index = assertRecord(raw, path, ["name", "columns", "unique"]);
   const columns = boundedArray(index.columns, `${path}.columns`, LIMITS.columnsPerTable)
     .map((value, offset) => identifier(value, `${path}.columns[${offset}]`));
   if (columns.length === 0) {
@@ -149,17 +211,17 @@ function normaliseIndex(raw, path, columnNames) {
 }
 
 function normaliseTable(raw, path) {
-  const table = assertRecord(raw, path);
+  const table = assertRecord(raw, path, ["schema", "name", "rowEstimate", "columns", "indexes"]);
   const schemaName = identifier(table.schema ?? "public", `${path}.schema`);
   const tableName = identifier(table.name, `${path}.name`);
   const columns = boundedArray(table.columns, `${path}.columns`, LIMITS.columnsPerTable)
     .map((value, offset) => normaliseColumn(value, `${path}.columns[${offset}]`))
-    .sort((left, right) => left.name.localeCompare(right.name));
+    .sort((left, right) => byCodeUnit(left.name, right.name));
   uniqueBy(columns, (column) => column.name, `${path}.columns`);
   const columnNames = new Set(columns.map((column) => column.name));
   const indexes = boundedArray(table.indexes ?? [], `${path}.indexes`, LIMITS.indexesPerTable)
     .map((value, offset) => normaliseIndex(value, `${path}.indexes[${offset}]`, columnNames))
-    .sort((left, right) => left.name.localeCompare(right.name));
+    .sort((left, right) => byCodeUnit(left.name, right.name));
   uniqueBy(indexes, (index) => index.name, `${path}.indexes`);
   const rowEstimate = table.rowEstimate ?? null;
   if (rowEstimate !== null && (!Number.isSafeInteger(rowEstimate) || rowEstimate < 0)) {
@@ -175,7 +237,7 @@ function normaliseTable(raw, path) {
 }
 
 function normaliseEnum(raw, path) {
-  const enumValue = assertRecord(raw, path);
+  const enumValue = assertRecord(raw, path, ["schema", "name", "values"]);
   const values = boundedArray(enumValue.values, `${path}.values`, LIMITS.enumValues)
     .map((value, offset) => identifier(value, `${path}.values[${offset}]`));
   uniqueBy(values.map((value) => ({ value })), (item) => item.value, `${path}.values`);
@@ -193,7 +255,7 @@ export function parseSchema(input, source = "schema") {
   } catch (error) {
     throw new SchemaInputError(`${source} is not valid JSON: ${error.message}`);
   }
-  const document = assertRecord(raw, source);
+  const document = assertRecord(raw, source, ["format", "dialect", "serverVersion", "tables", "enums"]);
   if (document.format !== "schema-shift.schema.v1") {
     throw new SchemaInputError(`${source}.format must be schema-shift.schema.v1`);
   }
@@ -205,11 +267,11 @@ export function parseSchema(input, source = "schema") {
   }
   const tables = boundedArray(document.tables, `${source}.tables`, LIMITS.tables)
     .map((value, offset) => normaliseTable(value, `${source}.tables[${offset}]`))
-    .sort((left, right) => `${left.schema}.${left.name}`.localeCompare(`${right.schema}.${right.name}`));
+    .sort((left, right) => byCodeUnit(`${left.schema}.${left.name}`, `${right.schema}.${right.name}`));
   uniqueBy(tables, (table) => `${table.schema}.${table.name}`, `${source}.tables`);
   const enums = boundedArray(document.enums ?? [], `${source}.enums`, LIMITS.enums)
     .map((value, offset) => normaliseEnum(value, `${source}.enums[${offset}]`))
-    .sort((left, right) => `${left.schema}.${left.name}`.localeCompare(`${right.schema}.${right.name}`));
+    .sort((left, right) => byCodeUnit(`${left.schema}.${left.name}`, `${right.schema}.${right.name}`));
   uniqueBy(enums, (enumValue) => `${enumValue.schema}.${enumValue.name}`, `${source}.enums`);
   return Object.freeze({
     format: document.format,
