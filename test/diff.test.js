@@ -202,3 +202,24 @@ test("built-in type case is canonical but user-defined and quoted type case is p
   );
   assert.ok(result.operations.some((change) => change.kind === "column.type.changed"));
 });
+
+test("built-in spellings differing only in case or spacing are not type changes", () => {
+  const pairs = [
+    ["INT", "int"],
+    ["BOOL", "bool"],
+    ["INT4", "int4"],
+    ["Float8", "float8"],
+    ["varchar (255)", "varchar(255)"],
+    ["numeric(10, 2)", "numeric(10,2)"],
+    ["double  precision", "double precision"],
+    ["TIMESTAMP(3) WITH TIME ZONE", "timestamp(3) with time zone"]
+  ];
+  for (const [left, right] of pairs) {
+    const result = compareSchemas(
+      minimalSchema({ columnType: left }),
+      minimalSchema({ columnType: right })
+    );
+    assert.deepEqual(result.operations, [], `${left} and ${right} should be equivalent`);
+  }
+  assert.equal(minimalSchema({ columnType: "My_Type2" }).tables[0].columns[0].type, "My_Type2");
+});

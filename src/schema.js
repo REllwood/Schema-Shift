@@ -60,6 +60,7 @@ const builtInTypes = new Set([
   "bigserial",
   "bit",
   "bit varying",
+  "bool",
   "boolean",
   "box",
   "bytea",
@@ -67,20 +68,38 @@ const builtInTypes = new Set([
   "character varying",
   "char",
   "cidr",
+  "circle",
   "date",
   "decimal",
   "double precision",
+  "float",
+  "float4",
+  "float8",
   "inet",
+  "int",
+  "int2",
+  "int4",
+  "int8",
   "integer",
   "interval",
   "json",
   "jsonb",
+  "line",
+  "lseg",
   "macaddr",
+  "macaddr8",
   "money",
   "numeric",
   "oid",
+  "path",
+  "pg_lsn",
+  "point",
+  "polygon",
   "real",
   "serial",
+  "serial2",
+  "serial4",
+  "serial8",
   "smallint",
   "smallserial",
   "text",
@@ -91,6 +110,9 @@ const builtInTypes = new Set([
   "timestamp with time zone",
   "timestamp without time zone",
   "timestamptz",
+  "timetz",
+  "tsquery",
+  "tsvector",
   "uuid",
   "varbit",
   "varchar",
@@ -102,15 +124,23 @@ function normaliseType(value, path) {
   if (type.includes('"')) {
     return type;
   }
-  const match = type.match(/^([A-Za-z ]+?)(\s*\([^)]*\))?(\[\])?$/);
+  const compact = type
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/ ?\( ?/g, "(")
+    .replace(/ ?\)/g, ")")
+    .replace(/ ?, ?/g, ",")
+    .replace(/ ?\[ ?/g, "[")
+    .replace(/ ?\]/g, "]");
+  const match = compact.match(/^([A-Za-z][A-Za-z0-9_ ]*?)(\([^()]*\))?((?: [A-Za-z ]+)?)(\[\])?$/);
   if (!match) {
     return type;
   }
-  const base = match[1].trim().toLowerCase();
+  const base = `${match[1]}${match[3]}`.toLowerCase();
   if (!builtInTypes.has(base)) {
     return type;
   }
-  return `${base}${match[2] ?? ""}${match[3] ?? ""}`;
+  return `${match[1].toLowerCase()}${match[2] ?? ""}${match[3].toLowerCase()}${match[4] ?? ""}`;
 }
 
 function normaliseColumn(raw, path) {
