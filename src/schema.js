@@ -15,9 +15,14 @@ export class SchemaInputError extends Error {
   }
 }
 
-function assertRecord(value, path) {
+function assertRecord(value, path, fields) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new SchemaInputError(`${path} must be an object`);
+  }
+  for (const key of Object.keys(value)) {
+    if (!fields.includes(key)) {
+      throw new SchemaInputError(`${path} contains unknown field ${key}`);
+    }
   }
   return value;
 }
@@ -144,7 +149,7 @@ function normaliseType(value, path) {
 }
 
 function normaliseColumn(raw, path) {
-  const column = assertRecord(raw, path);
+  const column = assertRecord(raw, path, ["name", "type", "nullable", "default"]);
   const defaultValue = column.default ?? null;
   if (defaultValue !== null && (typeof defaultValue !== "string" || defaultValue.length > LIMITS.defaultLength)) {
     throw new SchemaInputError(`${path}.default must be null or a string of at most ${LIMITS.defaultLength} characters`);
@@ -161,7 +166,7 @@ function normaliseColumn(raw, path) {
 }
 
 function normaliseIndex(raw, path, columnNames) {
-  const index = assertRecord(raw, path);
+  const index = assertRecord(raw, path, ["name", "columns", "unique"]);
   const columns = boundedArray(index.columns, `${path}.columns`, LIMITS.columnsPerTable)
     .map((value, offset) => identifier(value, `${path}.columns[${offset}]`));
   if (columns.length === 0) {
@@ -183,7 +188,7 @@ function normaliseIndex(raw, path, columnNames) {
 }
 
 function normaliseTable(raw, path) {
-  const table = assertRecord(raw, path);
+  const table = assertRecord(raw, path, ["schema", "name", "rowEstimate", "columns", "indexes"]);
   const schemaName = identifier(table.schema ?? "public", `${path}.schema`);
   const tableName = identifier(table.name, `${path}.name`);
   const columns = boundedArray(table.columns, `${path}.columns`, LIMITS.columnsPerTable)
@@ -209,7 +214,7 @@ function normaliseTable(raw, path) {
 }
 
 function normaliseEnum(raw, path) {
-  const enumValue = assertRecord(raw, path);
+  const enumValue = assertRecord(raw, path, ["schema", "name", "values"]);
   const values = boundedArray(enumValue.values, `${path}.values`, LIMITS.enumValues)
     .map((value, offset) => identifier(value, `${path}.values[${offset}]`));
   uniqueBy(values.map((value) => ({ value })), (item) => item.value, `${path}.values`);
@@ -227,7 +232,7 @@ export function parseSchema(input, source = "schema") {
   } catch (error) {
     throw new SchemaInputError(`${source} is not valid JSON: ${error.message}`);
   }
-  const document = assertRecord(raw, source);
+  const document = assertRecord(raw, source, ["format", "dialect", "serverVersion", "tables", "enums"]);
   if (document.format !== "schema-shift.schema.v1") {
     throw new SchemaInputError(`${source}.format must be schema-shift.schema.v1`);
   }

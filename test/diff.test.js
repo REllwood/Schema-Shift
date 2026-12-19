@@ -60,6 +60,27 @@ test("quoted identifiers are retained as data and duplicate objects are rejected
   );
 });
 
+test("unknown fields are rejected instead of silently dropped", async () => {
+  const current = JSON.parse(await fixture("current.json"));
+  const { indexes, ...table } = current.tables[0];
+  assert.throws(
+    () => parseSchema({ ...current, tables: [{ ...table, indices: indexes }] }),
+    /tables\[0\] contains unknown field indices/
+  );
+  const { enums, ...document } = current;
+  assert.throws(
+    () => parseSchema({ ...document, enum: enums }),
+    /contains unknown field enum/
+  );
+  assert.throws(
+    () => parseSchema({
+      ...current,
+      tables: [{ ...table, columns: [{ ...table.columns[0], defualt: "0" }] }]
+    }),
+    /columns\[0\] contains unknown field defualt/
+  );
+});
+
 function minimalSchema({
   columnType = "text",
   nullable = false,
