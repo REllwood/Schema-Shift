@@ -39,6 +39,10 @@ function identifier(value, path) {
   return value;
 }
 
+function byCodeUnit(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function uniqueBy(items, keyOf, path) {
   const seen = new Set();
   for (const item of items) {
@@ -154,12 +158,12 @@ function normaliseTable(raw, path) {
   const tableName = identifier(table.name, `${path}.name`);
   const columns = boundedArray(table.columns, `${path}.columns`, LIMITS.columnsPerTable)
     .map((value, offset) => normaliseColumn(value, `${path}.columns[${offset}]`))
-    .sort((left, right) => left.name.localeCompare(right.name));
+    .sort((left, right) => byCodeUnit(left.name, right.name));
   uniqueBy(columns, (column) => column.name, `${path}.columns`);
   const columnNames = new Set(columns.map((column) => column.name));
   const indexes = boundedArray(table.indexes ?? [], `${path}.indexes`, LIMITS.indexesPerTable)
     .map((value, offset) => normaliseIndex(value, `${path}.indexes[${offset}]`, columnNames))
-    .sort((left, right) => left.name.localeCompare(right.name));
+    .sort((left, right) => byCodeUnit(left.name, right.name));
   uniqueBy(indexes, (index) => index.name, `${path}.indexes`);
   const rowEstimate = table.rowEstimate ?? null;
   if (rowEstimate !== null && (!Number.isSafeInteger(rowEstimate) || rowEstimate < 0)) {
@@ -205,11 +209,11 @@ export function parseSchema(input, source = "schema") {
   }
   const tables = boundedArray(document.tables, `${source}.tables`, LIMITS.tables)
     .map((value, offset) => normaliseTable(value, `${source}.tables[${offset}]`))
-    .sort((left, right) => `${left.schema}.${left.name}`.localeCompare(`${right.schema}.${right.name}`));
+    .sort((left, right) => byCodeUnit(`${left.schema}.${left.name}`, `${right.schema}.${right.name}`));
   uniqueBy(tables, (table) => `${table.schema}.${table.name}`, `${source}.tables`);
   const enums = boundedArray(document.enums ?? [], `${source}.enums`, LIMITS.enums)
     .map((value, offset) => normaliseEnum(value, `${source}.enums[${offset}]`))
-    .sort((left, right) => `${left.schema}.${left.name}`.localeCompare(`${right.schema}.${right.name}`));
+    .sort((left, right) => byCodeUnit(`${left.schema}.${left.name}`, `${right.schema}.${right.name}`));
   uniqueBy(enums, (enumValue) => `${enumValue.schema}.${enumValue.name}`, `${source}.enums`);
   return Object.freeze({
     format: document.format,

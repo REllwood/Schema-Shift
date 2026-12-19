@@ -136,6 +136,56 @@ test("enum lifecycle, emptying and ordering changes are all visible", () => {
   );
 });
 
+test("ordering uses code units and keeps every change to one object together", () => {
+  const schema = (tables) => parseSchema({
+    format: "schema-shift.schema.v1",
+    dialect: "postgresql",
+    serverVersion: 16,
+    tables
+  });
+  const table = (name) => ({
+    name,
+    columns: [
+      { name: "apple", type: "text", nullable: true },
+      { name: "Zebra", type: "text", nullable: true }
+    ]
+  });
+  const added = compareSchemas(schema([]), schema(["apple", "ab", "Zebra", "a_b"].map(table)));
+  assert.deepEqual(
+    added.operations.map((change) => change.object),
+    ["public.Zebra", "public.a_b", "public.ab", "public.apple"]
+  );
+  assert.deepEqual(
+    added.operations[0].after.columns.map((column) => column.name),
+    ["Zebra", "apple"]
+  );
+
+  const grouped = compareSchemas(
+    schema([{
+      name: "users",
+      columns: [{ name: "email", type: "text", nullable: true }],
+      indexes: [{ name: "email", columns: ["email"], unique: false }]
+    }]),
+    schema([{
+      name: "users",
+      columns: [
+        { name: "email", type: "citext", nullable: false },
+        { name: "emaildomain", type: "text", nullable: true }
+      ],
+      indexes: [{ name: "email", columns: ["email"], unique: true }]
+    }])
+  );
+  assert.deepEqual(
+    grouped.operations.map((change) => `${change.object} ${change.kind}`),
+    [
+      "public.users.email column.nullability.tightened",
+      "public.users.email column.type.changed",
+      "public.users.email index.changed",
+      "public.users.emaildomain column.added.nullable"
+    ]
+  );
+});
+
 test("built-in type case is canonical but user-defined and quoted type case is preserved", () => {
   assert.equal(minimalSchema({ columnType: "TEXT" }).tables[0].columns[0].type, "text");
   assert.equal(
