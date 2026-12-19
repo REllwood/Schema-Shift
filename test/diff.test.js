@@ -84,6 +84,27 @@ function minimalSchema({
   });
 }
 
+test("a new table does not cite a current row estimate it does not have", () => {
+  const schema = (tables) => parseSchema({
+    format: "schema-shift.schema.v1",
+    dialect: "postgresql",
+    serverVersion: 16,
+    tables
+  });
+  const result = compareSchemas(
+    schema([]),
+    schema([{
+      name: "fresh",
+      rowEstimate: 5000,
+      columns: [{ name: "id", type: "bigint", nullable: false }]
+    }])
+  );
+  assert.equal(result.findings[0].operation, "table.added");
+  assert.ok(
+    result.findings[0].evidence.every((item) => item.source !== "current fixture rowEstimate")
+  );
+});
+
 test("loosening nullability is emitted as an explicit assessed operation", () => {
   const result = compareSchemas(
     minimalSchema({ nullable: false }),

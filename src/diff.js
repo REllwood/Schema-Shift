@@ -171,7 +171,7 @@ function tableChanges(current, proposed) {
     const before = currentTables.get(key);
     const after = proposedTables.get(key);
     if (!before) {
-      changes.push(operation("table.added", key, null, after, after));
+      changes.push(operation("table.added", key, null, after, null));
       continue;
     }
     if (!after) {
