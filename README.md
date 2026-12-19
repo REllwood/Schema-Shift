@@ -10,7 +10,7 @@
 
 </div>
 
-A migration file tells you what will run. It doesn't warn you that removing an enum value can strand rows that still use it, or that making a column `NOT NULL` will fail on existing nulls. Schema Shift compares two schema snapshots and lists the consequences in order, each with its evidence, a confidence level and a practical next step.
+A migration file tells you what will run. It does not warn you that removing an enum value can strand rows that still use it, or that making a column `NOT NULL` will fail on existing nulls. Schema Shift compares two schema snapshots and lists the consequences in order, each with its evidence, a confidence level and a practical next step.
 
 ## What it does
 
@@ -41,12 +41,12 @@ npm start -- fixtures/current.json fixtures/proposed.json --format markdown
 
 ## Status
 
-v0.1 compares JSON schema snapshots. It doesn't read migration SQL or connect to a database, and it never calls a migration safe. Next up are MySQL support and adapters that read schemas from ORMs.
+v0.1 compares JSON schema snapshots. It does not read migration SQL or connect to a database, and it never calls a migration safe. Next up are MySQL support and adapters that read schemas from ORMs.
 
 ## Development
 
 ```sh
-npm test        # diff and report tests
+npm test        # schema and diff tests
 npm run check   # tests plus syntax checks
 ```
 
