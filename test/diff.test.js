@@ -265,3 +265,22 @@ test("built-in spellings differing only in case or spacing are not type changes"
   }
   assert.equal(minimalSchema({ columnType: "My_Type2" }).tables[0].columns[0].type, "My_Type2");
 });
+
+test("PostgreSQL type aliases are the same type but different types still differ", () => {
+  const typeChanges = (left, right) => compareSchemas(
+    minimalSchema({ columnType: left }),
+    minimalSchema({ columnType: right })
+  ).operations.filter((change) => change.kind === "column.type.changed");
+  const aliases = [
+    ["int", "integer"],
+    ["timestamptz", "timestamp with time zone"],
+    ["timestamptz(3)", "timestamp(3) with time zone"],
+    ["timestamp", "timestamp without time zone"],
+    ["varchar(255)", "character varying(255)"],
+    ["int[]", "integer[]"]
+  ];
+  for (const [left, right] of aliases) {
+    assert.deepEqual(typeChanges(left, right), [], `${left} and ${right} should be the same type`);
+  }
+  assert.equal(typeChanges("integer", "bigint").length, 1);
+});

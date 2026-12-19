@@ -124,6 +124,27 @@ const builtInTypes = new Set([
   "xml"
 ]);
 
+const typeAliases = new Map([
+  ["bool", "boolean"],
+  ["char", "character"],
+  ["decimal", "numeric"],
+  ["float4", "real"],
+  ["float8", "double precision"],
+  ["int", "integer"],
+  ["int2", "smallint"],
+  ["int4", "integer"],
+  ["int8", "bigint"],
+  ["serial2", "smallserial"],
+  ["serial4", "serial"],
+  ["serial8", "bigserial"],
+  ["time", "time without time zone"],
+  ["timestamp", "timestamp without time zone"],
+  ["timestamptz", "timestamp with time zone"],
+  ["timetz", "time with time zone"],
+  ["varbit", "bit varying"],
+  ["varchar", "character varying"]
+]);
+
 function normaliseType(value, path) {
   const type = identifier(value, path);
   if (type.includes('"')) {
@@ -145,7 +166,9 @@ function normaliseType(value, path) {
   if (!builtInTypes.has(base)) {
     return type;
   }
-  return `${match[1].toLowerCase()}${match[2] ?? ""}${match[3].toLowerCase()}${match[4] ?? ""}`;
+  const name = typeAliases.get(base) ?? base;
+  const zone = name.match(/ with(?:out)? time zone$/)?.[0] ?? "";
+  return `${name.slice(0, name.length - zone.length)}${match[2] ?? ""}${zone}${match[4] ?? ""}`;
 }
 
 function normaliseColumn(raw, path) {
